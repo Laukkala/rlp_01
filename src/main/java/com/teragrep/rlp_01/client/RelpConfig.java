@@ -22,7 +22,9 @@ public class RelpConfig {
 
     public final String relpTarget;
     public final int relpPort;
+    public final long relpConnectAmount;
     public final int relpReconnectInterval;
+    public final long relpCommitAmount;
     public final int rebindRequestAmount;
     public final boolean rebindEnabled;
     public final Duration maxIdle;
@@ -32,6 +34,8 @@ public class RelpConfig {
             String relpTarget,
             int relpPort,
             int relpReconnectInterval,
+            long relpConnectAmount,
+            long relpCommitAmount,
             int rebindRequestAmount,
             boolean rebindEnabled,
             Duration maxIdle,
@@ -39,7 +43,9 @@ public class RelpConfig {
     ) {
         this.relpTarget = relpTarget;
         this.relpPort = relpPort;
+        this.relpConnectAmount = relpConnectAmount;
         this.relpReconnectInterval = relpReconnectInterval;
+        this.relpCommitAmount = relpCommitAmount;
         this.rebindRequestAmount = rebindRequestAmount;
         this.rebindEnabled = rebindEnabled;
         this.maxIdle = maxIdle;

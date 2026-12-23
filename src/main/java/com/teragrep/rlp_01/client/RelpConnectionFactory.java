@@ -66,7 +66,9 @@ public class RelpConnectionFactory implements Supplier<IManagedRelpConnection> {
         relpConnection.setConnectionTimeout(socketConfig.connectTimeout());
         relpConnection.setKeepAlive(socketConfig.keepAlive());
 
-        IManagedRelpConnection managedRelpConnection = new RetryableRelpConnection (new AutoConnectableRelpConnection(new ManagedRelpConnection(relpConnection)));
+        IManagedRelpConnection managedRelpConnection = new AutoConnectableRelpConnection(
+                new RetryableRelpConnection(new ManagedRelpConnection(relpConnection), relpConfig.relpConnectAmount, relpConfig.relpCommitAmount, relpConfig.relpReconnectInterval)
+        );
 
         if (relpConfig.rebindEnabled) {
             managedRelpConnection = new RebindableRelpConnection(managedRelpConnection, relpConfig.rebindRequestAmount);

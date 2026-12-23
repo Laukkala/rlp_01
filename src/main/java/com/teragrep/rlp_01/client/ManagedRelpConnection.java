@@ -37,6 +37,7 @@ public class ManagedRelpConnection implements IManagedRelpConnection {
      * Tries to establish a relp connection. Throws RelpConnectionException if connection fails
      *
      * @return number of attempts required to connect
+     * @throws RelpConnectionException when connection fails to be established
      */
     @Override
     public long connect() throws RelpConnectionException {
@@ -70,12 +71,10 @@ public class ManagedRelpConnection implements IManagedRelpConnection {
      *
      * @param relpBatch relp batch to be commited
      * @return number of attempts required to commit a batch
+     * @throws RelpCommitException when a commit fails
      */
     @Override
     public long ensureSent(RelpBatch relpBatch) throws RelpCommitException {
-        // avoid unnecessary exception for fresh connections
-
-        long attempts = 0;
         try {
             relpConnection.commit(relpBatch);
         }
@@ -86,7 +85,7 @@ public class ManagedRelpConnection implements IManagedRelpConnection {
         if (!relpBatch.verifyTransactionAll()) {
             throw new RelpCommitException("Failed to verify committed relpBatch!");
         }
-        return attempts;
+        return 1;
     }
 
     @Override

@@ -43,6 +43,12 @@ public class RenewableRelpConnection implements IManagedRelpConnection {
     }
 
     @Override
+    public void tearDown() {
+        lastAccess = Instant.now();
+        managedRelpConnection.tearDown();
+    }
+
+    @Override
     public long ensureSent(byte[] bytes) throws RelpCommitException {
         RelpBatch relpBatch = new RelpBatch();
         relpBatch.insert(bytes);
@@ -52,8 +58,13 @@ public class RenewableRelpConnection implements IManagedRelpConnection {
     @Override
     public long ensureSent(RelpBatch relpBatch) throws RelpCommitException {
         if (lastAccess.plus(maxIdle).isBefore(Instant.now())) {
-            tearDown();
-            connect();
+            try {
+                tearDown();
+                connect();
+            }
+            catch (RelpConnectionException connectionException) {
+                throw new RelpCommitException("Failed to reconnect while renewing connection!", connectionException);
+            }
         }
         lastAccess = Instant.now();
         return managedRelpConnection.ensureSent(relpBatch);
@@ -67,10 +78,5 @@ public class RenewableRelpConnection implements IManagedRelpConnection {
     @Override
     public void close() throws IOException {
         managedRelpConnection.close();
-    }
-
-    @Override
-    public void tearDown() {
-        managedRelpConnection.tearDown();
     }
 }

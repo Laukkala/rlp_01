@@ -49,9 +49,14 @@ public class RebindableRelpConnection implements IManagedRelpConnection {
     @Override
     public long ensureSent(RelpBatch relpBatch) throws RelpCommitException {
         if (recordsSent >= rebindRequestAmount) {
-            close();
-            connect();
-            recordsSent = 0;
+            try {
+                close();
+                connect();
+                recordsSent = 0;
+            }
+            catch (RelpConnectionException | IOException connectionException) {
+                throw new RelpCommitException("Failed to reconnect while rebinding connection!", connectionException);
+            }
         }
         int batchLength = relpBatch.getWorkQueueLength();
         long resendCount = managedRelpConnection.ensureSent(relpBatch);

@@ -99,7 +99,17 @@ public class ManagedConnectionTest {
 
     @Test
     public void testFactoryProvisionedConnection() {
-        RelpConfig relpConfig = new RelpConfig(hostname, port, 500, 0, false, Duration.ZERO, false);
+        RelpConfig relpConfig = new RelpConfig(
+                hostname,
+                port,
+                500,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                0,
+                false,
+                Duration.ZERO,
+                false
+        );
 
         RelpConnectionFactory relpConnectionFactory = new RelpConnectionFactory(relpConfig);
 
@@ -109,7 +119,8 @@ public class ManagedConnectionTest {
 
         String heyRelp = "hey this is relp";
 
-        long attempts = relpConnection.ensureSent(heyRelp.getBytes(StandardCharsets.UTF_8));
+        long attempts = Assertions
+                .assertDoesNotThrow(() -> relpConnection.ensureSent(heyRelp.getBytes(StandardCharsets.UTF_8)));
         Assertions.assertEquals(1, attempts, "there should be one send attempts");
 
         Assertions.assertDoesNotThrow(relpConnection::close);
@@ -119,7 +130,17 @@ public class ManagedConnectionTest {
 
     @Test
     public void testPooledConnections() {
-        RelpConfig relpConfig = new RelpConfig(hostname, port, 500, 0, false, Duration.ZERO, false);
+        RelpConfig relpConfig = new RelpConfig(
+                hostname,
+                port,
+                500,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                0,
+                false,
+                Duration.ZERO,
+                false
+        );
 
         RelpConnectionFactory relpConnectionFactory = new RelpConnectionFactory(relpConfig);
 
@@ -135,7 +156,7 @@ public class ManagedConnectionTest {
             ForkJoinPool.commonPool().submit(() -> {
                 IManagedRelpConnection connection = relpConnectionPool.get();
 
-                connection.ensureSent(heyRelp.getBytes(StandardCharsets.UTF_8));
+                Assertions.assertDoesNotThrow(() -> connection.ensureSent(heyRelp.getBytes(StandardCharsets.UTF_8)));
                 relpConnectionPool.offer(connection);
                 countDownLatch.countDown();
             });
@@ -161,7 +182,17 @@ public class ManagedConnectionTest {
 
     @Test
     public void testPooledRenewedConnections() {
-        RelpConfig relpConfig = new RelpConfig(hostname, port, 500, 0, false, Duration.of(5, ChronoUnit.MILLIS), true);
+        RelpConfig relpConfig = new RelpConfig(
+                hostname,
+                port,
+                500,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                0,
+                false,
+                Duration.of(5, ChronoUnit.MILLIS),
+                true
+        );
 
         RelpConnectionFactory relpConnectionFactory = new RelpConnectionFactory(relpConfig);
 
@@ -178,7 +209,7 @@ public class ManagedConnectionTest {
                 IManagedRelpConnection connection = relpConnectionPool.get();
 
                 // will set timer to 5 millis
-                connection.ensureSent(heyRelp.getBytes(StandardCharsets.UTF_8));
+                Assertions.assertDoesNotThrow(() -> connection.ensureSent(heyRelp.getBytes(StandardCharsets.UTF_8)));
                 // exceed 5 millis
                 try {
                     Thread.sleep(10);
@@ -212,7 +243,17 @@ public class ManagedConnectionTest {
 
     @Test
     public void testPooledReboundConnections() {
-        RelpConfig relpConfig = new RelpConfig(hostname, port, 500, 1, true, Duration.ZERO, false);
+        RelpConfig relpConfig = new RelpConfig(
+                hostname,
+                port,
+                500,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                1,
+                true,
+                Duration.ZERO,
+                false
+        );
 
         RelpConnectionFactory relpConnectionFactory = new RelpConnectionFactory(relpConfig);
 
@@ -229,7 +270,7 @@ public class ManagedConnectionTest {
                 IManagedRelpConnection connection = relpConnectionPool.get();
 
                 // will set timer to 5 millis
-                connection.ensureSent(heyRelp.getBytes(StandardCharsets.UTF_8));
+                Assertions.assertDoesNotThrow(() -> connection.ensureSent(heyRelp.getBytes(StandardCharsets.UTF_8)));
                 // exceed 5 millis
                 try {
                     Thread.sleep(10);
@@ -262,7 +303,17 @@ public class ManagedConnectionTest {
 
     @Test
     public void testRelpBatchSend() {
-        RelpConfig relpConfig = new RelpConfig(hostname, port, 500, 0, false, Duration.ZERO, false);
+        RelpConfig relpConfig = new RelpConfig(
+                hostname,
+                port,
+                500,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                0,
+                false,
+                Duration.ZERO,
+                false
+        );
 
         RelpConnectionFactory relpConnectionFactory = new RelpConnectionFactory(relpConfig);
 
@@ -284,7 +335,7 @@ public class ManagedConnectionTest {
                 IManagedRelpConnection connection = relpConnectionPool.get();
 
                 // will set timer to 5 millis
-                connection.ensureSent(relpBatch);
+                Assertions.assertDoesNotThrow(() -> connection.ensureSent(relpBatch));
 
                 relpConnectionPool.offer(connection);
                 countDownLatch.countDown();
@@ -307,5 +358,33 @@ public class ManagedConnectionTest {
         Assertions.assertEquals(connectionOpenCount.get(), connectionCleanCloseCount.get());
         connectionOpenCount.set(0);
         connectionCleanCloseCount.set(0);
+    }
+
+    @Test
+    void testAutoConnect() {
+        RelpConfig relpConfig = new RelpConfig(
+                hostname,
+                port,
+                500,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                0,
+                false,
+                Duration.ZERO,
+                false
+        );
+        final AutoConnectableRelpConnection relpConnection = new AutoConnectableRelpConnection(
+                new RelpConnectionFactory(relpConfig).get()
+        );
+
+        final String heyRelp = "hey this is relp";
+        long attempts = Assertions
+                .assertDoesNotThrow(() -> relpConnection.ensureSent(heyRelp.getBytes(StandardCharsets.UTF_8)));
+        Assertions.assertEquals(1, attempts, "ensureSent should succeed even if connect() is not called beforehand");
+
+        Assertions.assertDoesNotThrow(relpConnection::close);
+
+        Assertions
+                .assertEquals(heyRelp, new String(messageList.remove(), StandardCharsets.UTF_8), "Expected message should be captured in messageList");
     }
 }

@@ -16,6 +16,7 @@
 */
 package com.teragrep.rlp_01.client;
 
+import com.teragrep.rlp_01.exceptions.RelpCommitException;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -34,7 +35,17 @@ public class BlockedServerTest {
         final String hostname = "localhost";
         final int port = 34601;
 
-        RelpConfig relpConfig = new RelpConfig(hostname, port, 100, 0, false, Duration.ZERO, false);
+        RelpConfig relpConfig = new RelpConfig(
+                hostname,
+                port,
+                100,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                0,
+                false,
+                Duration.ZERO,
+                false
+        );
 
         RelpConnectionFactory connectionFactory = new RelpConnectionFactory(relpConfig);
 
@@ -72,7 +83,17 @@ public class BlockedServerTest {
         final String hostname = "localhost";
         final int port = 34601;
 
-        RelpConfig relpConfig = new RelpConfig(hostname, port, 100, 0, false, Duration.ZERO, false);
+        RelpConfig relpConfig = new RelpConfig(
+                hostname,
+                port,
+                100,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                0,
+                false,
+                Duration.ZERO,
+                false
+        );
 
         SocketConfig socketConfig = new SocketConfigImpl(50, 50, 50, false);
 
@@ -107,11 +128,73 @@ public class BlockedServerTest {
     }
 
     @Test
+    public void testServerNotRespondingAndRetryfailed() {
+        final String hostname = "localhost";
+        final int port = 34601;
+
+        final RelpConfig relpConfig = new RelpConfig(
+                hostname,
+                port,
+                5,
+                5,
+                Long.MAX_VALUE,
+                0,
+                false,
+                Duration.ZERO,
+                false
+        );
+
+        final SocketConfig socketConfig = new SocketConfigImpl(50, 50, 5, false);
+
+        final RelpConnectionFactory connectionFactory = new RelpConnectionFactory(relpConfig, socketConfig);
+
+        final ConcurrentLinkedDeque<byte[]> messageList = new ConcurrentLinkedDeque<>();
+
+        final AtomicLong connectionOpenCount = new AtomicLong();
+        final AtomicLong connectionCleanCloseCount = new AtomicLong();
+
+        final TestServerFactory testServerFactory = new TestServerFactory();
+        final String testString = "hello server, i wait your reply for some time";
+
+        final TestClient testClient = new TestClient(connectionFactory.get(), testString);
+
+        final Thread thread = new Thread(testClient);
+        final TestServer testServer = Assertions
+                .assertDoesNotThrow(
+                        () -> testServerFactory.create(port, messageList, connectionOpenCount, connectionCleanCloseCount)
+                );
+        thread.start();
+
+        Assertions.assertDoesNotThrow(() -> Thread.sleep(1000));
+
+        testServer.run();
+        Assertions.assertDoesNotThrow(() -> thread.join());
+
+        Assertions
+                .assertEquals(
+                        0, messageList.size(),
+                        "no messages should be received, as connections are expected to time out."
+                );
+
+        Assertions.assertDoesNotThrow(() -> testServer.close());
+    }
+
+    @Test
     public void testServerNotRespondingAndWriteRetried() {
         final String hostname = "localhost";
         final int port = 34601;
 
-        RelpConfig relpConfig = new RelpConfig(hostname, port, 100, 0, false, Duration.ZERO, false);
+        RelpConfig relpConfig = new RelpConfig(
+                hostname,
+                port,
+                100,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                0,
+                false,
+                Duration.ZERO,
+                false
+        );
 
         SocketConfig socketConfig = new SocketConfigImpl(50, 1, 50, false);
 
@@ -152,7 +235,17 @@ public class BlockedServerTest {
         final String hostname = "localhost";
         final int port = 34601;
 
-        RelpConfig relpConfig = new RelpConfig(hostname, port, 100, 0, false, Duration.ZERO, false);
+        RelpConfig relpConfig = new RelpConfig(
+                hostname,
+                port,
+                100,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                0,
+                false,
+                Duration.ZERO,
+                false
+        );
 
         SocketConfig socketConfig = new SocketConfigImpl(50, 50, 50, false);
 
@@ -205,7 +298,12 @@ public class BlockedServerTest {
 
         @Override
         public void run() {
-            connection.ensureSent(testString.getBytes(StandardCharsets.UTF_8));
+            try {
+                connection.ensureSent(testString.getBytes(StandardCharsets.UTF_8));
+            }
+            catch (RelpCommitException e) {
+                throw new RuntimeException("Failed to send RelpBatch!", e);
+            }
         }
     }
 }

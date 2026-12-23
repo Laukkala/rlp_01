@@ -22,32 +22,23 @@ import com.teragrep.rlp_01.exceptions.RelpConnectionException;
 
 import java.io.IOException;
 
-/**
- * Decorator that retries both connect() and ensureSent() configured number of times (with an optional configured delay)
- * if the delegate connection throws an exception from these methods. Only throws when configured number of retries is
- * exceeded
- */
 public class RetryableRelpConnection implements IManagedRelpConnection {
 
     private final IManagedRelpConnection relpConnection;
+    private final long maxConnectionAttempts;
+    private final long maxCommitAttempts;
+    private final int reconnectInterval;
 
-    public RetryableRelpConnection(final IManagedRelpConnection relpConnection) {
+    public RetryableRelpConnection(
+            final IManagedRelpConnection relpConnection,
+            final long maxConnectionAttempts,
+            final long maxCommitAttempts,
+            final int reconnectInterval
+    ) {
         this.relpConnection = relpConnection;
-    }
-
-    @Override
-    public long ensureSent(final RelpBatch relpBatch) throws RelpCommitException {
-        return relpConnection.ensureSent(relpBatch);
-    }
-
-    @Override
-    public long ensureSent(final byte[] bytes) throws RelpCommitException {
-        return relpConnection.ensureSent(bytes);
-    }
-
-    @Override
-    public long connect() throws RelpConnectionException {
-        return relpConnection.connect();
+        this.maxConnectionAttempts = maxConnectionAttempts;
+        this.maxCommitAttempts = maxCommitAttempts;
+        this.reconnectInterval = reconnectInterval;
     }
 
     @Override
@@ -56,13 +47,74 @@ public class RetryableRelpConnection implements IManagedRelpConnection {
     }
 
     @Override
-    public void tearDown() {
-        relpConnection.tearDown();
-    }
-
-    @Override
     public boolean isStub() {
         return relpConnection.isStub();
     }
 
+    @Override
+    public long ensureSent(final RelpBatch relpBatch) throws RelpCommitException {
+        boolean sent = false;
+        long commitAttempts = 0;
+        while (!sent) {
+            if (commitAttempts >= maxCommitAttempts) {
+                throw new RelpCommitException("Failed to commit after " + commitAttempts + " attempts!");
+            }
+            try {
+                relpConnection.ensureSent(relpBatch);
+                sent = true;
+            }
+            catch (RelpCommitException commitException) {
+                relpBatch.retryAllFailed();
+                tearDown();
+                try {
+                    connect();
+                }
+                catch (RelpConnectionException connectionException) {
+                    throw new RelpCommitException("Failed to reconnect after a failed commit!");
+                }
+            }
+            finally {
+                commitAttempts++;
+            }
+        }
+        return commitAttempts;
+    }
+
+    @Override
+    public long ensureSent(final byte[] bytes) throws RelpCommitException {
+        final RelpBatch relpBatch = new RelpBatch();
+        relpBatch.insert(bytes);
+        return ensureSent(relpBatch);
+    }
+
+    @Override
+    public long connect() throws RelpConnectionException {
+        boolean connected = false;
+        long connectionAttempts = 0;
+        while (!connected) {
+            if (connectionAttempts >= maxConnectionAttempts) {
+                throw new RelpConnectionException("Failed to connect after " + connectionAttempts + " attempts!");
+            }
+            try {
+                connectionAttempts++;
+                relpConnection.connect();
+                connected = true;
+            }
+            catch (RelpConnectionException connectionException) {
+                try {
+                    Thread.sleep(reconnectInterval);
+                }
+                catch (InterruptedException interruptedExceptione) {
+                    System.err.println("Reconnection timer interrupted, reconnecting now");
+                    // ignored as connection will be retried
+                }
+            }
+        }
+        return connectionAttempts;
+    }
+
+    @Override
+    public void tearDown() {
+        relpConnection.tearDown();
+    }
 }

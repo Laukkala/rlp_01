@@ -21,6 +21,7 @@ import com.teragrep.rlp_01.exceptions.RelpCommitException;
 import com.teragrep.rlp_01.exceptions.RelpConnectionException;
 
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Decorator that automatically calls connect() to underlying connection when ensureSent() is called on an unopened
@@ -29,33 +30,49 @@ import java.io.IOException;
 public class AutoConnectableRelpConnection implements IManagedRelpConnection {
 
     private final IManagedRelpConnection relpConnection;
+    private final AtomicBoolean isConnected;
 
     public AutoConnectableRelpConnection(final IManagedRelpConnection relpConnection) {
         this.relpConnection = relpConnection;
+        this.isConnected = new AtomicBoolean(false);
     }
 
     @Override
     public long ensureSent(final RelpBatch relpBatch) throws RelpCommitException {
+        if (!isConnected.get()) {
+            try {
+                connect();
+            }
+            catch (RelpConnectionException relpConnectionException) {
+                throw new RelpCommitException("Automatic connection failed while attempting to commit a relpBatch!");
+            }
+        }
         return relpConnection.ensureSent(relpBatch);
     }
 
     @Override
     public long ensureSent(final byte[] bytes) throws RelpCommitException {
-        return relpConnection.ensureSent(bytes);
+        final RelpBatch relpBatch = new RelpBatch();
+        relpBatch.insert(bytes);
+        return ensureSent(relpBatch);
     }
 
     @Override
     public long connect() throws RelpConnectionException {
-        return relpConnection.connect();
+        long rv = relpConnection.connect();
+        isConnected.set(true);
+        return rv;
     }
 
     @Override
     public void close() throws IOException {
+        isConnected.set(false);
         relpConnection.close();
     }
 
     @Override
     public void tearDown() {
+        isConnected.set(false);
         relpConnection.tearDown();
     }
 
